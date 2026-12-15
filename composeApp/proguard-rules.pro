@@ -1,0 +1,2 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class dev.rooni.tessera.engine.** { *; }

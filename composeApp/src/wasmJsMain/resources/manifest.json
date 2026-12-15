@@ -1,0 +1,16 @@
+{
+  "name": "MinoBlocks",
+  "short_name": "Mino",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#10131F",
+  "theme_color": "#10131F",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
