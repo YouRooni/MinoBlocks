@@ -41,6 +41,24 @@ object Bitboard {
         return (mask and shifted) == 0L
     }
 
+    fun placeAndClearMask(mask: Long, shiftedPieceMask: Long): Long {
+        val placed = mask or shiftedPieceMask
+        var clearMask = 0L
+        for (r in 0 until SIZE) {
+            val rm = rowMasks[r]
+            if ((placed and rm) == rm) {
+                clearMask = clearMask or rm
+            }
+        }
+        for (c in 0 until SIZE) {
+            val cm = colMasks[c]
+            if ((placed and cm) == cm) {
+                clearMask = clearMask or cm
+            }
+        }
+        return placed and clearMask.inv()
+    }
+
     fun previewClears(mask: Long, piece: PieceDef, row: Int, col: Int): ClearOutcome {
         val placed = mask or piece.shiftedMask(row, col)
         val rows = ArrayList<Int>(4)

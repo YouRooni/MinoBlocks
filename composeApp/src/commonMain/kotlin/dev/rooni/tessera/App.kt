@@ -87,7 +87,6 @@ private data class ActiveDrag(
     val piece: PieceDef,
     val colorIndex: Int,
     val startPointerInRoot: Offset,
-    val pointerInRoot: Offset,
     val origin: DragOriginInfo
 )
 
@@ -136,6 +135,7 @@ fun App() {
 
     var boardBounds by remember { mutableStateOf(Rect.Zero) }
     var activeDrag by remember { mutableStateOf<ActiveDrag?>(null) }
+    val dragPointerState = remember { mutableStateOf(Offset.Zero) }
     var settlingPiece by remember { mutableStateOf<SettlingPiece?>(null) }
     var returningPiece by remember { mutableStateOf<ReturningPiece?>(null) }
     var dragAnimJob by remember { mutableStateOf<Job?>(null) }
@@ -263,12 +263,12 @@ fun App() {
         return Offset(startX + pieceW / 2f, startY + pieceH / 2f)
     }
 
-    fun liftedCenterForDrag(drag: ActiveDrag): Offset {
-        if (!drag.origin.isTouch) return drag.pointerInRoot
+    fun liftedCenterForDrag(drag: ActiveDrag, pointerInRoot: Offset): Offset {
+        if (!drag.origin.isTouch) return pointerInRoot
         val sens = settings.dragSensitivity
         val effectivePointer = Offset(
-            x = drag.startPointerInRoot.x + (drag.pointerInRoot.x - drag.startPointerInRoot.x) * sens,
-            y = drag.startPointerInRoot.y + (drag.pointerInRoot.y - drag.startPointerInRoot.y) * sens
+            x = drag.startPointerInRoot.x + (pointerInRoot.x - drag.startPointerInRoot.x) * sens,
+            y = drag.startPointerInRoot.y + (pointerInRoot.y - drag.startPointerInRoot.y) * sens
         )
         val (cellSize, gap) = boardMetrics()
         val pieceHeightPx = drag.piece.height * cellSize + (drag.piece.height - 1) * gap
@@ -327,12 +327,13 @@ fun App() {
 
     fun updateDrag(pointerInRoot: Offset) {
         val current = activeDrag ?: return
-        val updated = current.copy(pointerInRoot = pointerInRoot)
-        activeDrag = updated
-        val liftedCenter = liftedCenterForDrag(updated)
-        val nextPreview = computeSnap(updated.piece, updated.colorIndex, liftedCenter)
+        dragPointerState.value = pointerInRoot
+        val liftedCenter = liftedCenterForDrag(current, pointerInRoot)
+        val nextPreview = computeSnap(current.piece, current.colorIndex, liftedCenter)
         val prevPreview = hoverPreview
-        hoverPreview = nextPreview
+        if (nextPreview != prevPreview) {
+            hoverPreview = nextPreview
+        }
 
         if (nextPreview != null) {
             val changedCell = prevPreview == null ||
@@ -362,7 +363,7 @@ fun App() {
         }
 
         val (boardCell, boardGap) = boardMetrics()
-        val liftedTarget = liftedCenterForDrag(current)
+        val liftedTarget = liftedCenterForDrag(current, dragPointerState.value)
         val visualCenter = Offset(
             x = current.origin.slotCenterInRoot.x + (liftedTarget.x - current.origin.slotCenterInRoot.x) * currentPickup,
             y = current.origin.slotCenterInRoot.y + (liftedTarget.y - current.origin.slotCenterInRoot.y) * currentPickup
@@ -439,7 +440,8 @@ fun App() {
         if (slot.placed) return false
         val piece = PieceCatalog.byId[slot.pieceId] ?: return false
         haptics.onPickUp(settings.hapticLevel)
-        activeDrag = ActiveDrag(slotIndex, piece, slot.colorIndex, rootPointer, rootPointer, origin)
+        dragPointerState.value = rootPointer
+        activeDrag = ActiveDrag(slotIndex, piece, slot.colorIndex, rootPointer, origin)
         scope.launch {
             pickupProgress.snapTo(0f)
             pickupProgress.animateTo(
@@ -707,20 +709,25 @@ fun App() {
                                 val drag = activeDrag
                                 if (drag != null) {
                                     val (boardCell, boardGap) = boardMetrics()
-                                    val t = pickupProgress.value.coerceIn(0f, 1.15f)
-                                    val targetCenter = liftedCenterForDrag(drag)
-                                    val center = Offset(
-                                        x = drag.origin.slotCenterInRoot.x + (targetCenter.x - drag.origin.slotCenterInRoot.x) * t,
-                                        y = drag.origin.slotCenterInRoot.y + (targetCenter.y - drag.origin.slotCenterInRoot.y) * t
-                                    )
-                                    val cellSize = drag.origin.trayCellSizePx + (boardCell - drag.origin.trayCellSizePx) * t
-                                    val gap = drag.origin.trayGapPx + (boardGap - drag.origin.trayGapPx) * t
                                     FloatingPieceLayer(
                                         piece = drag.piece,
                                         colorIndex = drag.colorIndex,
-                                        centerInRoot = center,
-                                        cellSizePx = cellSize,
-                                        gapPx = gap,
+                                        centerProvider = {
+                                            val t = pickupProgress.value.coerceIn(0f, 1.15f)
+                                            val targetCenter = liftedCenterForDrag(drag, dragPointerState.value)
+                                            Offset(
+                                                x = drag.origin.slotCenterInRoot.x + (targetCenter.x - drag.origin.slotCenterInRoot.x) * t,
+                                                y = drag.origin.slotCenterInRoot.y + (targetCenter.y - drag.origin.slotCenterInRoot.y) * t
+                                            )
+                                        },
+                                        cellSizeProvider = {
+                                            val t = pickupProgress.value.coerceIn(0f, 1.15f)
+                                            drag.origin.trayCellSizePx + (boardCell - drag.origin.trayCellSizePx) * t
+                                        },
+                                        gapProvider = {
+                                            val t = pickupProgress.value.coerceIn(0f, 1.15f)
+                                            drag.origin.trayGapPx + (boardGap - drag.origin.trayGapPx) * t
+                                        },
                                         alpha = 0.96f
                                     )
                                 }
@@ -728,36 +735,42 @@ fun App() {
                                 val settling = settlingPiece
                                 if (settling != null) {
                                     val (boardCell, boardGap) = boardMetrics()
-                                    val t = settleProgress.value
-                                    val center = Offset(
-                                        x = settling.fromCenter.x + (settling.toCenter.x - settling.fromCenter.x) * t,
-                                        y = settling.fromCenter.y + (settling.toCenter.y - settling.fromCenter.y) * t
-                                    )
                                     FloatingPieceLayer(
                                         piece = settling.piece,
                                         colorIndex = settling.colorIndex,
-                                        centerInRoot = center,
-                                        cellSizePx = boardCell,
-                                        gapPx = boardGap,
+                                        centerProvider = {
+                                            val t = settleProgress.value
+                                            Offset(
+                                                x = settling.fromCenter.x + (settling.toCenter.x - settling.fromCenter.x) * t,
+                                                y = settling.fromCenter.y + (settling.toCenter.y - settling.fromCenter.y) * t
+                                            )
+                                        },
+                                        cellSizeProvider = { boardCell },
+                                        gapProvider = { boardGap },
                                         alpha = 1f
                                     )
                                 }
 
                                 val returning = returningPiece
                                 if (returning != null) {
-                                    val t = returnProgress.value
-                                    val center = Offset(
-                                        x = returning.fromCenter.x + (returning.origin.slotCenterInRoot.x - returning.fromCenter.x) * t,
-                                        y = returning.fromCenter.y + (returning.origin.slotCenterInRoot.y - returning.fromCenter.y) * t
-                                    )
-                                    val cellSize = returning.fromCellSize + (returning.origin.trayCellSizePx - returning.fromCellSize) * t
-                                    val gap = returning.fromGap + (returning.origin.trayGapPx - returning.fromGap) * t
                                     FloatingPieceLayer(
                                         piece = returning.piece,
                                         colorIndex = returning.colorIndex,
-                                        centerInRoot = center,
-                                        cellSizePx = cellSize,
-                                        gapPx = gap,
+                                        centerProvider = {
+                                            val t = returnProgress.value
+                                            Offset(
+                                                x = returning.fromCenter.x + (returning.origin.slotCenterInRoot.x - returning.fromCenter.x) * t,
+                                                y = returning.fromCenter.y + (returning.origin.slotCenterInRoot.y - returning.fromCenter.y) * t
+                                            )
+                                        },
+                                        cellSizeProvider = {
+                                            val t = returnProgress.value
+                                            returning.fromCellSize + (returning.origin.trayCellSizePx - returning.fromCellSize) * t
+                                        },
+                                        gapProvider = {
+                                            val t = returnProgress.value
+                                            returning.fromGap + (returning.origin.trayGapPx - returning.fromGap) * t
+                                        },
                                         alpha = 1f
                                     )
                                 }

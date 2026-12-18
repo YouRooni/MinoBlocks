@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
@@ -7,6 +8,12 @@ plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+}
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
 
 kotlin {
@@ -62,8 +69,26 @@ android {
         applicationId = "dev.rooni.minoblocks"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksFile = rootProject.file("wallify.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = keystoreProperties.getProperty("KEYSTORE_PASSWORD")
+                    ?: System.getenv("KEYSTORE_PASSWORD")
+                    ?: ""
+                keyAlias = keystoreProperties.getProperty("KEY_ALIAS")
+                    ?: System.getenv("KEY_ALIAS")
+                    ?: "Rooni"
+                keyPassword = keystoreProperties.getProperty("KEY_PASSWORD")
+                    ?: System.getenv("KEY_PASSWORD")
+                    ?: ""
+            }
+        }
     }
 
     packaging {
@@ -74,6 +99,12 @@ android {
 
     buildTypes {
         getByName("release") {
+            val ksFile = rootProject.file("wallify.jks")
+            signingConfig = if (ksFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

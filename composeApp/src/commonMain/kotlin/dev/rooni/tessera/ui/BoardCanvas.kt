@@ -2,11 +2,7 @@ package dev.rooni.tessera.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -177,16 +173,22 @@ fun BoardCanvas(
     val shakeX = remember { Animatable(0f) }
     val shakeY = remember { Animatable(0f) }
     val gameOverWave = remember { Animatable(0f) }
+    val borderPulse = remember { Animatable(0.88f) }
+    val cellPath = remember { Path() }
 
-    val pulseTransition = rememberInfiniteTransition()
-    val borderPulse by pulseTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(520, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        )
-    )
+    val hasPreviewClears = hoverPreview != null &&
+        (hoverPreview.clearedRows.isNotEmpty() || hoverPreview.clearedCols.isNotEmpty())
+
+    LaunchedEffect(hasPreviewClears) {
+        if (hasPreviewClears) {
+            while (true) {
+                borderPulse.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+                borderPulse.animateTo(0.70f, tween(460, easing = FastOutSlowInEasing))
+            }
+        } else {
+            borderPulse.snapTo(0.88f)
+        }
+    }
 
     if (sweepVersion != lastHandledSweepVersion) {
         lastHandledSweepVersion = sweepVersion
@@ -551,6 +553,7 @@ fun BoardCanvas(
                         }
 
                         drawBlockWithRadii(
+                            path = cellPath,
                             left = left,
                             top = top,
                             cellSize = cellSize,
@@ -562,7 +565,7 @@ fun BoardCanvas(
                             scale = scale,
                             alpha = 1f,
                             highlightBorder = willClear,
-                            borderAlpha = if (willClear) borderPulse else 1f
+                            borderAlpha = if (willClear) borderPulse.value else 1f
                         )
                     }
                 }
@@ -582,6 +585,7 @@ fun BoardCanvas(
                     val connectRight = CellPos(r, c + 1) in previewCellSet
 
                     drawConnectedBlock(
+                        path = cellPath,
                         left = left,
                         top = top,
                         cellSize = cellSize,
@@ -595,7 +599,7 @@ fun BoardCanvas(
                         scale = 0.96f,
                         alpha = if (willClear) 0.56f else 0.36f,
                         highlightBorder = willClear,
-                        borderAlpha = borderPulse
+                        borderAlpha = borderPulse.value
                     )
                 }
             }
@@ -647,6 +651,7 @@ fun BoardCanvas(
 
                 if (rawElapsed <= 0L) {
                     drawBlockWithRadii(
+                        path = cellPath,
                         left = left,
                         top = top,
                         cellSize = cellSize,
@@ -691,6 +696,7 @@ fun BoardCanvas(
                             rotate(degrees = t * 14f, pivot = center)
                         }) {
                             drawBlockWithRadii(
+                                path = cellPath,
                                 left = left,
                                 top = top,
                                 cellSize = cellSize,
@@ -812,6 +818,7 @@ private fun CalloutBubble(
 }
 
 fun DrawScope.drawBlockWithRadii(
+    path: Path,
     left: Float,
     top: Float,
     cellSize: Float,
@@ -830,20 +837,19 @@ fun DrawScope.drawBlockWithRadii(
     val x = left + inset
     val y = top + inset
 
-    val path = Path().apply {
-        addRoundRect(
-            RoundRect(
-                left = x,
-                top = y,
-                right = x + sSize,
-                bottom = y + sSize,
-                topLeftCornerRadius = CornerRadius(tl * scale, tl * scale),
-                topRightCornerRadius = CornerRadius(tr * scale, tr * scale),
-                bottomRightCornerRadius = CornerRadius(br * scale, br * scale),
-                bottomLeftCornerRadius = CornerRadius(bl * scale, bl * scale)
-            )
+    path.reset()
+    path.addRoundRect(
+        RoundRect(
+            left = x,
+            top = y,
+            right = x + sSize,
+            bottom = y + sSize,
+            topLeftCornerRadius = CornerRadius(tl * scale, tl * scale),
+            topRightCornerRadius = CornerRadius(tr * scale, tr * scale),
+            bottomRightCornerRadius = CornerRadius(br * scale, br * scale),
+            bottomLeftCornerRadius = CornerRadius(bl * scale, bl * scale)
         )
-    }
+    )
 
     drawPath(
         path = path,
@@ -860,6 +866,7 @@ fun DrawScope.drawBlockWithRadii(
 }
 
 fun DrawScope.drawConnectedBlock(
+    path: Path,
     left: Float,
     top: Float,
     cellSize: Float,
@@ -876,6 +883,7 @@ fun DrawScope.drawConnectedBlock(
     borderAlpha: Float = 1f
 ) {
     drawBlockWithRadii(
+        path = path,
         left = left,
         top = top,
         cellSize = cellSize,
@@ -892,6 +900,7 @@ fun DrawScope.drawConnectedBlock(
 }
 
 fun DrawScope.drawPieceCells(
+    path: Path,
     piece: PieceDef,
     swatch: BlockSwatch,
     startX: Float,
@@ -911,6 +920,7 @@ fun DrawScope.drawPieceCells(
         val connectRight = CellPos(cell.row, cell.col + 1) in cellSet
 
         drawConnectedBlock(
+            path = path,
             left = startX + cell.col * (cellSize + gap),
             top = startY + cell.row * (cellSize + gap),
             cellSize = cellSize,

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -139,6 +140,7 @@ private fun TraySlotItem(
     var slotWidthPx by remember { mutableFloatStateOf(0f) }
     var slotHeightPx by remember { mutableFloatStateOf(0f) }
     val drawMetrics = remember { SlotDrawMetrics() }
+    val piecePath = remember { Path() }
 
     val appearScale = remember(slot.pieceId, slot.colorIndex) { Animatable(0.6f) }
     LaunchedEffect(slot.pieceId, slot.colorIndex, slot.placed) {
@@ -226,6 +228,7 @@ private fun TraySlotItem(
                 val startY = (size.height - totalH) / 2f
 
                 drawPieceCells(
+                    path = piecePath,
                     piece = piece,
                     swatch = swatch,
                     startX = startX,
@@ -242,21 +245,26 @@ private fun TraySlotItem(
 fun FloatingPieceLayer(
     piece: PieceDef,
     colorIndex: Int,
-    centerInRoot: Offset,
-    cellSizePx: Float,
-    gapPx: Float,
+    centerProvider: () -> Offset,
+    cellSizeProvider: () -> Float,
+    gapProvider: () -> Float,
     alpha: Float = 0.96f
 ) {
     val gameColors = LocalGameColors.current
     val swatch = gameColors.blocks[(colorIndex - 1).coerceIn(0, gameColors.blocks.lastIndex)]
+    val piecePath = remember { Path() }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        val centerInRoot = centerProvider()
+        val cellSizePx = cellSizeProvider()
+        val gapPx = gapProvider()
         val totalW = piece.width * cellSizePx + (piece.width - 1) * gapPx
         val totalH = piece.height * cellSizePx + (piece.height - 1) * gapPx
         val startX = centerInRoot.x - totalW / 2f
         val startY = centerInRoot.y - totalH / 2f
 
         drawPieceCells(
+            path = piecePath,
             piece = piece,
             swatch = swatch,
             startX = startX,

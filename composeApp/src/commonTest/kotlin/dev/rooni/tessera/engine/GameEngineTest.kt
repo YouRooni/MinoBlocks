@@ -55,4 +55,17 @@ class GameEngineTest {
         assertEquals(after.tray, restored.tray)
         assertFalse(restored.isGameOver)
     }
+
+    @Test
+    fun fairDealerFindsSolvableTrioOnDenseBoardWhenBagHasOne() {
+        var mask = -1L
+        for (c in 0 until 4) {
+            mask = mask and (1L shl c).inv()
+        }
+        val rng = SplitMix64(777L)
+        val bag = FairDealer.buildBag(12_000, rng)
+        val trio = FairDealer.dealTrio(mask, 12_000, bag, rng)
+        assertEquals(3, trio.size)
+        assertTrue(FairDealer.isTrioSolvable(mask, trio))
+    }
 }
